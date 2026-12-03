@@ -33,7 +33,17 @@ class uplt:
         dy = np.cos(phase)*length
         for i,tx in enumerate(x):
             plt.plot([tx,tx+dx[i]],[y[i],y[i]+dy[i]],**lc_kwargs)
-            
+
+    def colorbar_matched(im,ax=None,size='5%',pad=0.1,**cbar_kwargs):
+        # Colorbar with the same height as the image axis; leaves ax as the current axis
+        from mpl_toolkits.axes_grid1 import make_axes_locatable
+        if ax is None:
+            ax = im.axes
+        cax = make_axes_locatable(ax).append_axes('right',size=size,pad=pad)
+        cbar = plt.colorbar(im,cax=cax,**cbar_kwargs)
+        plt.sca(ax)
+        return cbar
+
     def columnar_colours():
         #0. hdJ, hdc,fc2
         return np.array([[81,61,204],[49,99,125],[81,156,205]])/255
@@ -44,11 +54,27 @@ class uplt:
                    'hDeltaH': np.array([88, 107, 49])/255,
                    'hDeltaF': np.array([231,150,96])/255,
                    'hDeltaD': np.array([217, 101, 69])/255,
+                   'hDeltaE': np.array([217,187,69])/255,
                    'PFNpm': np.array([0,0,0]),
                    'FC2': np.array([81,156,205])/255
                    }
         return colours
-    
+    def hDelta_colours_query(neurons):
+        
+        
+        colours = {'hDeltaC': np.array([49,99,125])/255,
+                   'hDeltaJ': np.array([81,61,204])/255,
+                   'hDeltaH': np.array([88, 107, 49])/255,
+                   'hDeltaF': np.array([231,150,96])/255,
+                   'hDeltaD': np.array([217, 101, 69])/255,
+                   'hDeltaE': np.array([217,187,69])/255,
+                   'PFNpm': np.array([0,0,0]),
+                   'FC2': np.array([81,156,205])/255
+                   }
+        outcolours = np.empty((0,3))
+        for neuron in neurons:
+            outcolours = np.vstack((outcolours,colours[neuron]))
+        return outcolours
     def coloured_line(x, y, c, ax, **lc_kwargs):
         """
         Taken from here: https://matplotlib.org/stable/gallery/lines_bars_and_markers/multicolored_line.html

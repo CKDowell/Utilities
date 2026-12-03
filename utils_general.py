@@ -46,6 +46,8 @@ class utils_general():
             plt.plot(x,y,color='k')
             plt.plot(x,bimodal(x,*params),color='r')
         return params
+    
+    
     def circ_mse(y,ypred):
         def circ_subtract(a,b):
             adiff = a-b
@@ -54,6 +56,8 @@ class utils_general():
             return np.arctan2(sindiff,cosdiff)
         
         return np.mean(1-np.cos(circ_subtract(y,ypred)))
+    
+    @staticmethod
     def circ_subtract(a,b):
         adiff = a-b
         sindiff = np.sin(adiff)
@@ -118,6 +122,7 @@ class utils_general():
         return output
     
     
+    @staticmethod
     def find_blocks(x,mergeblocks=False,merg_threshold = 5):
         x = np.append(x,0)
         x = np.append(0,x)
@@ -175,7 +180,7 @@ class utils_general():
             
             I[i] = np.argmin(np.abs(df))
         return I
-        
+    @staticmethod 
     def find_nearest_euc(search,x):
         df = search-x
         df = np.sum(df**2,axis=1)
@@ -794,9 +799,97 @@ class utils_general():
     
         return xhat
 
+    def bump_suspend_straigten(self,ft2,ft):
+        x = ft2['ft_posx'].to_numpy()
+        y = ft2['ft_posy'].to_numpy()
+        heading = ft2['ft_heading'].to_numpy()
+        bumpo = ft['bump'].to_numpy()
+        ubumps = bumpo[np.abs(bumpo)>0]
+    
+    
+        #x = ft2['ft_posx'].to_numpy()
+        #y = ft2['ft_posy'].to_numpy()
+    
+        #x,y = self.fictrac_repair(x,y)
+        th = ft2['train_heading'].to_numpy()
+        fh = ft2['fix_heading'].to_numpy()
+        fh = fh.copy()
+        bp = ft2['bump'].to_numpy()
+        ins = ft2['instrip'].to_numpy()
+        #heading = ft2['ft_heading'].to_numpy()
+    
+        add_array = np.zeros(len(th))
+        fh[fh>0] = 1
+        fh[np.isnan(fh.astype(float))] = 0
+        dfh = np.where(np.diff(fh)>0)[0]
+        print(ubumps)
+        print(dfh)
+        add_array[dfh] =ubumps
+        add_array = np.cumsum(add_array)
+    
+        new_heading = self.circ_subtract(heading,-add_array)
+        bstart,bsize =self.find_blocks(add_array>0)
+        # rotate heading
+        xnew = x.copy()
+        ynew = y.copy()
+        for i,b in enumerate(bstart):
+            #plt.figure()
+            theta = add_array[b+1]
+            dx = np.arange(b,b+bsize[i],dtype=int)
+            tx = xnew[dx]
+            ty = ynew[dx]
+            tx0 = tx-tx[0]
+            ty0 = ty-ty[0]
+    
+            xy = np.append(tx0[:,np.newaxis],ty0[:,np.newaxis],axis=1)
+            #plt.plot(xy[:,0],xy[:,1],color='k')
+            rotmat = np.array([[np.cos(theta),-np.sin(theta)],[np.sin(theta),np.cos(theta)]])
+            xy = np.matmul(xy,rotmat)
+            #plt.plot(xy[:,0],xy[:,1],color='r')
+            xn = xy[:,0]+tx[0]
+            yn = xy[:,1]+ty[0]
+            xnew[dx] = xn
+            ynew[dx] = yn
+            xnew[dx[-1]+1:] = xnew[dx[-1]+1:]-(xnew[dx[-1]+1]-xnew[dx[-1]])
+            ynew[dx[-1]+1:] = ynew[dx[-1]+1:]-(ynew[dx[-1]+1]-ynew[dx[-1]])
 
-
-
+        return xnew,ynew,new_heading
+    def get_entries_exits(self,df,tt,ent_duration=0.5,odour='ACV'):
+        if odour =='ACV':
+            ins = df['instrip'].to_numpy()
+        elif odour=='Oct':
+            ins = df['mfc3_stpt'].to_numpy()>0
+        elif odour =='universal':
+            od = df['mfc1_stpt'].to_numpy()
+            odmod = stats.mode(od)[0]
+            ins = od<odmod
+            
+        
+        
+        td = np.mean(np.diff(tt))
+        block,blocksize = self.find_blocks(ins)
+        
+        block_o = block.copy()
+        thresh = np.round(ent_duration/td).astype(int)
+        bdx = blocksize>=thresh
+        block = block[bdx]
+        blocksize = blocksize[bdx]-1
+        e_ex = np.zeros((len(block),3),dtype='int')
+        print(block.shape)
+        for i,b in enumerate(block):
+            e_ex[i,0] = b
+            e_ex[i,1] = b+blocksize[i]
+            try:
+                next_block = np.min(block_o[block_o>b])
+                e_ex[i,2] = next_block
+            except:
+                e_ex[i,2] = 0
+        if e_ex[-1,2]==0: # if animal does not return to plume put in last measured timepoint
+            e_ex[-1,2] = len(tt)-1
+            
+        if e_ex[-1,1]==e_ex[-1,2]:
+            e_ex = e_ex[:-1,:] # clip off if ends in plume
+        return e_ex
 #         function [blockstart, blocksize] = findblocks(data,condition,val)
 # % function takes array of ones and zeros and finds instances where there
 # % is a contiguous block and returns the start and size
